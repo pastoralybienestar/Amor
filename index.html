@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>¿Quién de los dos?</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling, 3D canvas covers background */
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Place canvas behind content */
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            padding: 2rem;
+            max-width: 90%;
+            width: 500px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+
+        h1 {
+            font-family: 'Dancing Script', cursive;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .btn-option {
+            transition: all 0.3s ease;
+            transform: scale(1);
+        }
+
+        .btn-option:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 15px rgba(255, 255, 255, 0.4);
+        }
+
+        .btn-option:active {
+            transform: scale(0.95);
+        }
+
+        /* Animations for questions */
+        .fade-in {
+            animation: fadeIn 0.5s ease-in forwards;
+        }
+        
+        .fade-out {
+            animation: fadeOut 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeOut {
+            from { opacity: 1; transform: translateY(0); }
+            to { opacity: 0; transform: translateY(-20px); }
+        }
+
+        #results-container {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div class="glass-panel" id="game-panel">
+        <h1 class="text-4xl md:text-5xl font-bold mb-6 text-white tracking-wide">¿Quién de los dos?</h1>
+        
+        <div id="intro-screen">
+            <p class="text-lg mb-8 text-white/90">¡Descubramos qué tanto se conocen! Respondan juntos a estas preguntas.</p>
+            <button onclick="startGame()" class="bg-white text-pink-600 font-bold py-3 px-8 rounded-full shadow-lg hover:bg-pink-100 transition duration-300 text-xl">
+                ¡Empezar a jugar!
+            </button>
+        </div>
+
+        <div id="question-screen" style="display: none;" class="opacity-0">
+            <h2 id="question-text" class="text-2xl md:text-3xl font-semibold mb-8 text-white min-h-[80px] flex items-center justify-center">
+                Pregunta aquí
+            </h2>
+            
+            <div class="flex flex-col sm:flex-row gap-4 justify-center items-center mb-6">
+                <button onclick="answerQuestion('Persona 1')" class="btn-option bg-blue-500/80 hover:bg-blue-400 text-white font-bold py-4 px-6 rounded-2xl w-full sm:w-1/2 border-2 border-blue-300 backdrop-blur-sm">
+                    <span class="text-2xl block mb-1">👱‍♂️</span> Yo (Persona 1)
+                </button>
+                <button onclick="answerQuestion('Persona 2')" class="btn-option bg-pink-500/80 hover:bg-pink-400 text-white font-bold py-4 px-6 rounded-2xl w-full sm:w-1/2 border-2 border-pink-300 backdrop-blur-sm">
+                    <span class="text-2xl block mb-1">👱‍♀️</span> Tú (Persona 2)
+                </button>
+            </div>
+            
+            <button onclick="answerQuestion('Ambos')" class="btn-option bg-purple-500/80 hover:bg-purple-400 text-white font-bold py-3 px-6 rounded-full w-full max-w-[200px] mx-auto border-2 border-purple-300 backdrop-blur-sm text-sm">
+                ¡Los dos por igual!
+            </button>
+
+            <div class="mt-6 text-sm text-white/70">
+                Pregunta <span id="current-q-num">1</span> de <span id="total-q-num">6</span>
+            </div>
+            <div class="w-full bg-white/30 rounded-full h-2.5 mt-2">
+                <div id="progress-bar" class="bg-white h-2.5 rounded-full" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <div id="results-screen" style="display: none;" class="opacity-0">
+            <h2 class="text-4xl font-bold mb-4 font-['Dancing_Script']">¡Qué hermosa pareja!</h2>
+            <p class="text-lg mb-6 text-white/90">No importa quién gane, lo importante es el amor que se tienen.</p>
+            
+            <div class="bg-white/20 rounded-xl p-4 mb-6 text-left max-h-60 overflow-y-auto hidden" id="summary-box">
+                <!-- Summary will be generated here optionally -->
+            </div>
+            
+            <p class="text-2xl font-semibold text-white mb-8">💖 ¡Los dos ganan! 💖</p>
+            
+            <button onclick="resetGame()" class="bg-white text-pink-600 font-bold py-2 px-6 rounded-full shadow-lg hover:bg-pink-100 transition duration-300">
+                Jugar de nuevo
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const questions = [
+            "¿Quién de los dos suele decir más 'te amo'?",
+            "¿Quién suele dar más abrazos?",
+            "¿Quién suele escribir más mensajes durante el día?",
+            "¿Quién recuerda mejor las fechas importantes?",
+            "¿Quién suele decir: '¿Necesitas que te ayude?'?",
+            "¿Quién suele decir: '¡Vamos a hacer algo juntos!'?"
+        ];
+
+        let currentQuestionIndex = 0;
+        let answers = [];
+
+        const introScreen = document.getElementById('intro-screen');
+        const questionScreen = document.getElementById('question-screen');
+        const resultsScreen = document.getElementById('results-screen');
+        const questionText = document.getElementById('question-text');
+        const currentQNum = document.getElementById('current-q-num');
+        const totalQNum = document.getElementById('total-q-num');
+        const progressBar = document.getElementById('progress-bar');
+
+        document.getElementById('total-q-num').innerText = questions.length;
+
+        function startGame() {
+            introScreen.classList.add('fade-out');
+            setTimeout(() => {
+                introScreen.style.display = 'none';
+                introScreen.classList.remove('fade-out');
+                
+                questionScreen.style.display = 'block';
+                questionScreen.classList.add('fade-in');
+                
+                loadQuestion();
+            }, 500);
+        }
+
+        function loadQuestion() {
+            if (currentQuestionIndex < questions.length) {
+                // Animate text change
+                questionText.style.opacity = 0;
+                setTimeout(() => {
+                    questionText.innerText = questions[currentQuestionIndex];
+                    currentQNum.innerText = currentQuestionIndex + 1;
+                    
+                    // Update progress bar
+                    const progress = ((currentQuestionIndex) / questions.length) * 100;
+                    progressBar.style.width = `${progress}%`;
+                    
+                    questionText.style.opacity = 1;
+                    questionText.style.transition = 'opacity 0.3s';
+                }, 200);
+                
+            } else {
+                showResults();
+            }
+        }
+
+        function answerQuestion(answer) {
+            answers.push({
+                question: questions[currentQuestionIndex],
+                answer: answer
+            });
+            
+            // Add a little pop effect to the panel on answer
+            const panel = document.getElementById('game-panel');
+            panel.style.transform = 'scale(1.02)';
+            setTimeout(() => {
+                panel.style.transform = 'scale(1)';
+            }, 150);
+
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        function showResults() {
+            questionScreen.classList.replace('fade-in', 'fade-out');
+            
+            setTimeout(() => {
+                questionScreen.style.display = 'none';
+                
+                // Final progress update
+                progressBar.style.width = `100%`;
+                
+                resultsScreen.style.display = 'block';
+                resultsScreen.classList.add('fade-in');
+                
+                // Speed up 3D hearts for celebration!
+                speedUpHearts();
+            }, 500);
+        }
+
+        function resetGame() {
+            currentQuestionIndex = 0;
+            answers = [];
+            
+            resultsScreen.classList.replace('fade-in', 'fade-out');
+            
+            setTimeout(() => {
+                resultsScreen.style.display = 'none';
+                introScreen.style.display = 'block';
+                introScreen.classList.add('fade-in');
+                progressBar.style.width = `0%`;
+                
+                // Reset hearts speed
+                resetHeartsSpeed();
+            }, 500);
+        }
+
+        // ==========================================
+        // Three.js 3D Background Setup
+        // ==========================================
+        let scene, camera, renderer, hearts = [];
+        let baseSpeed = 0.005;
+        let currentSpeed = baseSpeed;
+        let targetSpeed = baseSpeed;
+
+        function init3DBackground() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            
+            // Camera setup
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 30;
+
+            // Renderer setup
+            renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true }); // Alpha true for transparent background over CSS
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 30);
+            scene.add(directionalLight);
+            
+            const pointLight = new THREE.PointLight(0xff69b4, 1, 100);
+            pointLight.position.set(0, 0, 10);
+            scene.add(pointLight);
+
+            // Create Hearts
+            createHearts();
+
+            // Handle Resize
+            window.addEventListener('resize', onWindowResize, false);
+
+            // Start animation loop
+            animate();
+        }
+
+        function createHeartGeometry() {
+            const x = 0, y = 0;
+            const heartShape = new THREE.Shape();
+
+            heartShape.moveTo( x + 5, y + 5 );
+            heartShape.bezierCurveTo( x + 5, y + 5, x + 4, y, x, y );
+            heartShape.bezierCurveTo( x - 6, y, x - 6, y + 7,x - 6, y + 7 );
+            heartShape.bezierCurveTo( x - 6, y + 11, x - 3, y + 15.4, x + 5, y + 19 );
+            heartShape.bezierCurveTo( x + 12, y + 15.4, x + 16, y + 11, x + 16, y + 7 );
+            heartShape.bezierCurveTo( x + 16, y + 7, x + 16, y, x + 10, y );
+            heartShape.bezierCurveTo( x + 7, y, x + 5, y + 5, x + 5, y + 5 );
+
+            const extrudeSettings = { depth: 2, bevelEnabled: true, bevelSegments: 3, steps: 2, bevelSize: 1, bevelThickness: 1 };
+            const geometry = new THREE.ExtrudeGeometry( heartShape, extrudeSettings );
+            
+            // Center the geometry
+            geometry.center();
+            // Scale it down
+            geometry.scale(0.15, 0.15, 0.15);
+            // Rotate to stand up correctly
+            geometry.rotateX(Math.PI);
+
+            return geometry;
+        }
+
+        function createHearts() {
+            const geometry = createHeartGeometry();
+            
+            // Varied materials for hearts
+            const materials = [
+                new THREE.MeshPhongMaterial({ color: 0xff3b5c, shininess: 100 }), // Red/Pink
+                new THREE.MeshPhongMaterial({ color: 0xffa5b0, shininess: 80 }),  // Light pink
+                new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 50, transparent: true, opacity: 0.8 }) // Whiteish
+            ];
+
+            const numHearts = 40; // Number of floating hearts
+
+            for (let i = 0; i < numHearts; i++) {
+                const material = materials[Math.floor(Math.random() * materials.length)];
+                const mesh = new THREE.Mesh(geometry, material);
+
+                // Random starting positions
+                mesh.position.x = (Math.random() - 0.5) * 80;
+                mesh.position.y = (Math.random() - 0.5) * 80;
+                mesh.position.z = (Math.random() - 0.5) * 40 - 10;
+
+                // Random rotations
+                mesh.rotation.x = Math.random() * Math.PI;
+                mesh.rotation.y = Math.random() * Math.PI;
+
+                // Random scale
+                const scale = Math.random() * 0.8 + 0.4;
+                mesh.scale.set(scale * 0.15, scale * 0.15, scale * 0.15); // Adjust relative to base scale
+
+                // Custom properties for animation
+                mesh.userData = {
+                    rotSpeedX: (Math.random() - 0.5) * 0.02,
+                    rotSpeedY: (Math.random() - 0.5) * 0.02,
+                    floatSpeed: (Math.random() * 0.05) + 0.02,
+                    floatOffset: Math.random() * Math.PI * 2, // For sine wave
+                    startY: mesh.position.y
+                };
+
+                scene.add(mesh);
+                hearts.push(mesh);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Smoothly interpolate speed
+            currentSpeed += (targetSpeed - currentSpeed) * 0.05;
+            
+            const time = Date.now() * 0.001;
+
+            hearts.forEach(heart => {
+                // Rotation
+                heart.rotation.x += heart.userData.rotSpeedX;
+                heart.rotation.y += heart.userData.rotSpeedY;
+
+                // Floating up
+                heart.position.y += heart.userData.floatSpeed * (currentSpeed * 200);
+
+                // Slight wave motion
+                heart.position.x += Math.sin(time * 2 + heart.userData.floatOffset) * 0.02;
+
+                // Reset position if they go too high
+                if (heart.position.y > 40) {
+                    heart.position.y = -40;
+                    heart.position.x = (Math.random() - 0.5) * 80; // randomize X again
+                }
+                
+                // Slow rotation of the whole group for a dynamic feel
+                // scene.rotation.y = Math.sin(time * 0.1) * 0.1;
+            });
+            
+            // Slowly move camera for parallax effect
+            camera.position.x = Math.sin(time * 0.2) * 2;
+            camera.position.y = Math.cos(time * 0.2) * 2;
+            camera.lookAt(scene.position);
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Functions to control animation speed based on game state
+        function speedUpHearts() {
+            targetSpeed = baseSpeed * 5; // Fast for celebration
+        }
+
+        function resetHeartsSpeed() {
+            targetSpeed = baseSpeed;
+        }
+
+        // Initialize 3D when page loads
+        window.onload = function() {
+            init3DBackground();
+        };
+
+    </script>
+</body>
+</html>
